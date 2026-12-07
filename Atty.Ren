@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bills and Spending</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm household ledger with newspaper-desk clarity
+   IDEA: the weekly leader page: what is due, what was spent
+   PICTURE: the due-date list itself, large hanging dates
+   COLOUR and TYPE: white, ink, red for due, slate for paid; Source Serif 4 + Inter
+   LAYOUT: red tab, bills first, quick add, month summary, ledger */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#e9eff2);--mute:light-dark(#5b6670,#9aa9b2);--red:light-dark(#e3120b,#ff5d52);--slate:light-dark(#2e6f8e,#7fb8d2);--panel:light-dark(#e3ecf0,#1a272e);--rule:light-dark(#d5dde2,#2a3a43);--field:light-dark(#fff,#0c1418)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,3.5vw,48px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1,h2{font-family:"Source Serif 4",Georgia,serif;font-weight:700;line-height:1.05;text-wrap:balance;margin:0}
+h2{font-size:clamp(24px,3vw,32px)}
+.mute{color:var(--mute)}.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:6px;border:1px solid var(--rule);background:var(--bg);cursor:pointer;font-weight:600}
+button.pri{background:var(--red);border-color:var(--red);color:#fff}button.ghost{border-color:transparent;background:none}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+input,select{min-height:44px;padding:8px 10px;border:1px solid var(--rule);border-radius:6px;background:var(--field);width:100%}
+label{display:grid;gap:4px;font-size:14px;font-weight:600}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{border-top:6px solid var(--red)}
+.tab{display:inline-block;background:var(--red);color:#fff;font-weight:700;font-size:14px;padding:4px 10px;margin-bottom:14px}
+.hd{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:end;justify-content:space-between}
+.hd h1{font-size:clamp(34px,5vw,52px)}
+.kpis{display:flex;flex-wrap:wrap;gap:8px 28px}
+.kpi b{display:block;font-family:"Source Serif 4",Georgia,serif;font-size:clamp(24px,3vw,32px);line-height:1.1}
+.kpi span{font-size:13px;color:var(--mute)}
+.alert{margin-top:18px;padding:12px 16px;border-left:4px solid var(--red);background:var(--panel);font-weight:600}
+.alert:empty{display:none}
+#save{font-size:13px;color:var(--mute);margin-top:10px}
+</style>
+<header class="band top">
+  <div class="tab">Bills and Spending</div>
+  <div class="hd">
+    <h1 id="headline">Your money this month</h1>
+    <div class="kpis" id="kpis"></div>
+  </div>
+  <div class="alert" id="alert" role="status"></div>
+  <div id="save">Loading…</div>
+</header>
+
+<style>
+.sec-hd{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border-bottom:2px solid var(--ink);padding-bottom:10px;margin-bottom:6px}
+.bill{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:14px 20px;align-items:center;padding:18px 0;border-bottom:1px solid var(--rule)}
+.date{font-family:"Source Serif 4",Georgia,serif;line-height:1}
+.date b{display:block;font-size:44px}.date span{font-size:14px;font-weight:600;color:var(--mute)}
+.bill.late .date b,.bill.soon .date b{color:var(--red)}
+.cname{font-weight:700;font-size:18px;display:flex;align-items:center;gap:8px}
+.dot{width:12px;height:12px;border-radius:3px;flex:none}
+.chip{display:inline-block;font-size:13px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--panel)}
+.late .chip{background:var(--red);color:#fff}.soon .chip{color:var(--red)}
+.meta{font-size:14px;color:var(--mute);margin-top:4px}
+.amt{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:end}
+.amt input{width:150px;text-align:right}
+.bar{height:6px;background:var(--panel);border-radius:3px;margin-top:8px;overflow:hidden;max-width:360px}
+.bar i{display:block;height:100%;background:var(--slate)}
+.paidline{font-size:14px;color:var(--slate);padding-top:12px}
+.empty{padding:28px 0;color:var(--mute)}
+@media(max-width:600px){.bill{grid-template-columns:72px minmax(0,1fr)}.date b{font-size:34px}.amt{grid-column:1/-1;justify-content:start}.amt input{flex:1}}
+</style>
+<section class="band" aria-labelledby="h-bills">
+  <div class="sec-hd"><h2 id="h-bills">Credit card bills</h2><button class="pri" id="addCard">Add a card</button></div>
+  <div id="bills"></div>
+  <div class="paidline" id="paid"></div>
+</section>
+
+<style>
+.qa{background:var(--panel);border-radius:10px;padding:20px}
+.qa form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;align-items:end}
+.qa .wide{grid-column:span 2}
+@media(max-width:600px){.qa .wide{grid-column:auto}}
+</style>
+<section class="band" aria-labelledby="h-add">
+  <div class="qa">
+    <h2 id="h-add" style="font-size:24px;margin-bottom:14px">Log an expense</h2>
+    <form id="exForm" autocomplete="off">
+      <label>Date<input type="date" id="exDate" required></label>
+      <label>Amount (₱)<input type="number" id="exAmt" min="0" step="0.01" inputmode="decimal" required placeholder="0.00"></label>
+      <label>Category<select id="exCat"></select></label>
+      <label>Paid with<select id="exVia"></select></label>
+      <label class="wide">Note<input id="exNote" placeholder="e.g. Groceries at SM"></label>
+      <button class="pri" type="submit" id="exBtn">Add expense</button>
+    </form>
+  </div>
+</section>
+
+<style>
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:32px}
+.row{display:grid;grid-template-columns:8.5em minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 0;font-size:15px}
+.row .track{height:14px;background:var(--panel);border-radius:3px;overflow:hidden}
+.row .track i{display:block;height:100%;background:var(--slate)}
+.meter{height:18px;background:var(--panel);border-radius:4px;overflow:hidden;margin:10px 0 6px}
+.meter i{display:block;height:100%;background:var(--slate)}.meter.over i{background:var(--red)}
+h3{font-size:15px;margin:0 0 6px}
+</style>
+<section class="band" aria-labelledby="h-sum">
+  <div class="sec-hd"><h2 id="h-sum">Spending summary</h2>
+    <label style="flex-direction:row;display:flex;align-items:center;gap:8px">Month <input type="month" id="month" style="width:auto"></label></div>
+  <div id="budget" style="margin:14px 0 24px"></div>
+  <div class="sum"><div><h3>By category</h3><div id="byCat"></div></div><div><h3>By payment method</h3><div id="byVia"></div></div></div>
+</section>
+
+<style>
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;border-bottom:1px solid var(--ink);padding:8px 6px}
+td{padding:10px 6px;border-bottom:1px solid var(--rule);vertical-align:middle}
+td.r,th.r{text-align:right}
+td button{min-height:36px;padding:0 10px;font-size:14px}
+.tools{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+.tools input{max-width:280px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<section class="band" aria-labelledby="h-led">
+  <div class="sec-hd"><h2 id="h-led">Expense ledger</h2><span class="mute" id="ledCount"></span></div>
+  <div class="tools"><input type="search" id="q" placeholder="Search notes or categories"><button id="csv">Copy as CSV</button><button id="settingsBtn" class="ghost">Settings</button></div>
+  <table class="stack"><thead><tr><th>Date</th><th>Note</th><th>Category</th><th>Paid with</th><th class="r">Amount</th><th></th></tr></thead><tbody id="led"></tbody></table>
+</section>
+
+<style>
+dialog{border:0;border-radius:12px;padding:24px;width:min(460px,94vw);background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(10,20,25,.5)}
+dialog form{display:grid;gap:12px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.sw{display:flex;gap:8px;flex-wrap:wrap}.sw button{width:44px;padding:0;border:3px solid transparent}.sw button[aria-pressed=true]{border-color:var(--ink)}
+.acts{display:flex;gap:8px;justify-content:end;flex-wrap:wrap;margin-top:6px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:8px;display:none;gap:12px;align-items:center;z-index:9}
+.toast button{min-height:36px;color:var(--bg);border-color:var(--bg);background:none}
+</style>
+<dialog id="cardDlg"><form method="dialog" id="cardForm">
+  <h2 id="cardTitle" style="font-size:26px">Add a card</h2>
+  <label>Card nickname<input id="cName" required placeholder="e.g. BDO Visa"></label>
+  <div class="two"><label>Due day of month<input type="number" id="cDue" min="1" max="31" required></label>
+  <label>Statement cut-off day<input type="number" id="cCut" min="1" max="31"></label></div>
+  <div class="two"><label>Credit limit (₱)<input type="number" id="cLim" min="0" step="1"></label>
+  <label>Remind me (days before)<input type="number" id="cRem" min="0" max="20" value="5"></label></div>
+  <div><div style="font-size:14px;font-weight:600;margin-bottom:6px">Colour</div><div class="sw" id="sw"></div></div>
+  <p class="mute" style="font-size:13px;margin:0">Use a nickname only. Never type a full card number here.</p>
+  <div class="acts"><button type="button" class="ghost" id="cDel" style="color:var(--red);margin-right:auto">Delete card</button><button type="button" id="cCancel">Cancel</button><button class="pri" id="cSave">Save card</button></div>
+</form></dialog>
+
+<dialog id="setDlg"><form method="dialog" id="setForm">
+  <h2 style="font-size:26px">Settings</h2>
+  <label>Monthly spending budget (₱)<input type="number" id="sBud" min="0" step="100"></label>
+  <label>Categories (comma separated)<input id="sCats"></label>
+  <button type="button" id="sClear" style="color:var(--red)">Start fresh (erase all cards and expenses)</button>
+  <div class="acts"><button type="button" id="sCancel">Cancel</button><button class="pri">Save</button></div>
+</form></dialog>
+
+<div class="toast" id="toast" role="status"><span id="tMsg"></span><button id="tUndo">Undo</button></div>
+
+<script type="application/json" id="state">null</script>
+<script>
+{
+const BASE=document.documentElement.cloneNode(true);
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const peso=n=>'₱'+(+n||0).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
+const p2=n=>String(n).padStart(2,'0');
+const ds=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());
+const mk=d=>d.getFullYear()+'-'+p2(d.getMonth()+1);
+const parse=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d||1)};
+const today=()=>{const t=new Date();return new Date(t.getFullYear(),t.getMonth(),t.getDate())};
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const COLORS=['#1f4e9c','#c8102e','#0b7a5b','#d98b00','#6b3fa0','#2b2b2b'];
+const uid=()=>Math.random().toString(36).slice(2,9);
+
+function sample(){
+  const t=today(),y=t.getFullYear(),m=t.getMonth(),k=mk(t),pk=mk(new Date(y,m-1,1));
+  const d=n=>ds(new Date(y,m,Math.max(1,Math.min(n,t.getDate()))));
+  return {sample:true,budget:40000,savedAt:0,
+    cats:['Food','Groceries','Transport and gas','Bills and utilities','Shopping','Health','Kids and school','Home','Leisure','Other'],
+    cards:[
+      {id:'c1',name:'BDO Visa',color:COLORS[0],dueDay:15,cutDay:23,limit:80000,remind:5,bills:{[k]:{due:18450,min:920},[pk]:{due:12300,paidOn:ds(new Date(y,m-1,14))}}},
+      {id:'c2',name:'BPI Mastercard',color:COLORS[1],dueDay:9,cutDay:14,limit:50000,remind:5,bills:{[k]:{due:7230,min:500}}},
+      {id:'c3',name:'Metrobank Platinum',color:COLORS[2],dueDay:28,cutDay:3,limit:120000,remind:7,bills:{}}],
+    exps:[
+      {id:uid(),date:d(1),amt:4820,cat:'Groceries',via:'c1',note:'Weekly groceries'},
+      {id:uid(),date:d(2),amt:1500,cat:'Transport and gas',via:'c2',note:'Gas'},
+      {id:uid(),date:d(2),amt:685,cat:'Food',via:'cash',note:'Lunch with the kids'},
+      {id:uid(),date:d(3),amt:3240,cat:'Bills and utilities',via:'c3',note:'Electric bill'},
+      {id:uid(),date:d(4),amt:2199,cat:'Kids and school',via:'c1',note:'School supplies'},
+      {id:uid(),date:d(5),amt:420,cat:'Food',via:'cash',note:'Coffee and snacks'},
+      {id:uid(),date:d(6),amt:1899,cat:'Bills and utilities',via:'c2',note:'Internet'},
+      {id:uid(),date:d(7),amt:5600,cat:'Shopping',via:'c3',note:'Christmas gifts'}]};
+}
+
+let S=null;
+try{S=JSON.parse($('#state').textContent)}catch(e){}
+try{const L=JSON.parse(localStorage.getItem('bills-state')||'null');if(L&&(!S||(L.savedAt||0)>(S.savedAt||0)))S=L}catch(e){}
+if(!S)S=sample();
+
+/* saving */
+let art=null,timer=null;
+const saveEl=$('#save');
+function setSave(t){saveEl.textContent=t}
+setSave(S.sample?'Sample data shown. Add your own cards and expenses, then delete the samples in Settings.':'All changes saved.');
+try{window.claude?.use?.('artifact')?.then(a=>{art=a}).catch(()=>{})}catch(e){}
+function commit(){
+  S.savedAt=Date.now();
+  try{localStorage.setItem('bills-state',JSON.stringify(S))}catch(e){}
+  render();
+  clearTimeout(timer);setSave('Saving…');
+  timer=setTimeout(async()=>{
+    if(!art){setSave('Saved on this device only.');return}
+    const c=BASE.cloneNode(true);c.removeAttribute('data-theme');c.removeAttribute('style');
+    c.querySelectorAll('script[src]').forEach(n=>n.remove());
+    c.querySelector('#state').textContent=JSON.stringify(S).replace(/</g,'\\u003c');
+    try{await art.publish('<!DOCTYPE html>\n'+c.outerHTML);setSave('All changes saved.')}
+    catch(e){setSave(e&&/not_(granted|writer)/.test(String(e.code||e.message))?'View only: you cannot save changes to this page.':'Saved on this device only.')}
+  },900);
+}
+
+/* bill logic */
+function dueFor(c,y,m){const last=new Date(y,m+1,0).getDate();return new Date(y,m,Math.min(c.dueDay,last))}
+function cycle(c){
+  const t=today();
+  for(let off=-1;off<=2;off++){
+    const d=dueFor(c,t.getFullYear(),t.getMonth()+off),k=mk(d),b=c.bills[k]||{};
+    if(off===-1){if(b.due>0&&!b.paidOn)return{d,k,b};continue}
+    if(b.paidOn)continue;
+    if(d<t&&b.due===0)continue;
+    return{d,k,b};
+  }
+}
+function lastCut(c){
+  if(!c.cutDay)return null;const t=today();
+  let d=dueFor({dueDay:c.cutDay},t.getFullYear(),t.getMonth());
+  if(d>t)d=dueFor({dueDay:c.cutDay},t.getFullYear(),t.getMonth()-1);return d;
+}
+const viaName=v=>v==='cash'?'Cash':v==='gcash'?'GCash or e-wallet':v==='debit'?'Debit card':(S.cards.find(c=>c.id===v)?.name||'Removed card');
+
+function renderBills(){
+  const t=today();let late=0,soon=0,owed=0;
+  const rows=S.cards.map(c=>({c,cy:cycle(c)})).sort((a,b)=>a.cy.d-b.cy.d);
+  $('#bills').innerHTML=rows.length?rows.map(({c,cy})=>{
+    const days=Math.round((cy.d-t)/864e5),cls=days<0?'late':days<=(c.remind??5)?'soon':'';
+    if(days<0)late++;else if(cls)soon++;
+    owed+=+cy.b.due||0;
+    const chip=days<0?`Overdue by ${-days} day${days===-1?'':'s'}`:days===0?'Due today':days===1?'Due tomorrow':`Due in ${days} days`;
+    const cut=lastCut(c),charged=cut?S.exps.filter(e=>e.via===c.id&&parse(e.date)>cut).reduce((s,e)=>s+e.amt,0):0;
+    const used=c.limit?Math.min(100,((+cy.b.due||0)+charged)/c.limit*100):0;
+    return `<div class="bill ${cls}" data-id="${esc(c.id)}">
+      <div class="date"><b class="num">${cy.d.getDate()}</b><span>${MON[cy.d.getMonth()]} ${cy.d.getFullYear()}</span></div>
+      <div><div class="cname"><span class="dot" style="background:${esc(c.color)}"></span>${esc(c.name)} <span class="chip">${chip}</span></div>
+        <div class="meta">${cy.b.min?'Minimum '+peso(cy.b.min)+' · ':''}${cut?peso(charged)+' charged since '+MON[cut.getMonth()]+' '+cut.getDate()+' cut-off':'No cut-off day set'}${c.limit?' · limit '+peso(c.limit):''}</div>
+        ${c.limit?`<div class="bar" title="Share of limit used"><i style="width:${used.toFixed(1)}%"></i></div>`:''}</div>
+      <div class="amt"><input type="number" min="0" step="0.01" inputmode="decimal" aria-label="Amount due for ${esc(c.name)}" placeholder="Amount due" value="${cy.b.due??''}" data-k="${cy.k}" class="due">
+        <button class="pri pay" data-k="${cy.k}">Mark paid</button><button class="edit">Edit</button></div></div>`}).join('')
+    :'<div class="empty">No cards yet. Add your first credit card to start getting due-date reminders.</div>';
+  const paid=[];S.cards.forEach(c=>Object.entries(c.bills).forEach(([k,b])=>{if(b.paidOn&&(t-parse(b.paidOn))/864e5<=45)paid.push(`${c.name} ${peso(b.paidAmt??b.due)} on ${MON[parse(b.paidOn).getMonth()]} ${parse(b.paidOn).getDate()}`)}));
+  $('#paid').textContent=paid.length?'Recently paid: '+paid.join(' · '):'';
+  const a=[];if(late)a.push(`${late} bill${late>1?'s are':' is'} overdue`);if(soon)a.push(`${soon} bill${soon>1?'s are':' is'} due soon`);
+  $('#alert').textContent=a.length?a.join(' and ')+'. Pay now to avoid late fees and interest.':'';
+  return owed;
+}
+
+function renderSummary(){
+  const mo=$('#month').value,list=S.exps.filter(e=>e.date.startsWith(mo)),tot=list.reduce((s,e)=>s+e.amt,0);
+  const group=f=>{const g={};list.forEach(e=>g[f(e)]=(g[f(e)]||0)+e.amt);return Object.entries(g).sort((a,b)=>b[1]-a[1])};
+  const bars=arr=>{const mx=arr[0]?.[1]||1;return arr.length?arr.map(([n,v])=>`<div class="row"><span>${esc(n)}</span><span class="track"><i style="width:${(v/mx*100).toFixed(1)}%"></i></span><span class="num">${peso(v)}</span></div>`).join(''):'<div class="empty">Nothing logged this month.</div>'};
+  $('#byCat').innerHTML=bars(group(e=>e.cat));$('#byVia').innerHTML=bars(group(e=>viaName(e.via)));
+  const B=+S.budget||0,pct=B?tot/B*100:0;
+  $('#budget').innerHTML=B?`<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px"><b class="num" style="font-size:20px">${peso(tot)} spent</b><span class="mute num">${tot>B?peso(tot-B)+' over':peso(B-tot)+' left'} of ${peso(B)} budget</span></div><div class="meter ${tot>B?'over':''}"><i style="width:${Math.min(100,pct).toFixed(1)}%"></i></div>`
+    :`<b class="num" style="font-size:20px">${peso(tot)} spent</b> <span class="mute">· set a monthly budget in Settings</span>`;
+  return tot;
+}
+
+function renderLedger(){
+  const mo=$('#month').value,q=$('#q').value.trim().toLowerCase();
+  const list=S.exps.filter(e=>e.date.startsWith(mo)&&(!q||(e.note+' '+e.cat+' '+viaName(e.via)).toLowerCase().includes(q))).sort((a,b)=>b.date.localeCompare(a.date));
+  $('#ledCount').textContent=list.length+' item'+(list.length===1?'':'s');
+  $('#led').innerHTML=list.length?list.map(e=>{const d=parse(e.date);return `<tr data-id="${esc(e.id)}"><td class="num">${MON[d.getMonth()]} ${d.getDate()}</td><td>${esc(e.note)||'<span class="mute">—</span>'}</td><td>${esc(e.cat)}</td><td>${esc(viaName(e.via))}</td><td class="r num"><b>${peso(e.amt)}</b></td><td class="r"><button class="ghost exEdit">Edit</button><button class="ghost exDel" style="color:var(--red)">Delete</button></td></tr>`}).join('')
+    :'<tr><td colspan="6" class="empty">No expenses for this month yet.</td></tr>';
+}
+
+function renderSelects(){
+  const cv=$('#exCat').value,vv=$('#exVia').value;
+  $('#exCat').innerHTML=S.cats.map(c=>`<option>${esc(c)}</option>`).join('');
+  $('#exVia').innerHTML=S.cards.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')+'<option value="cash">Cash</option><option value="debit">Debit card</option><option value="gcash">GCash or e-wallet</option>';
+  if(cv&&S.cats.includes(cv))$('#exCat').value=cv;if(vv)$('#exVia').value=vv;if(!$('#exVia').value)$('#exVia').value='cash';
+}
+
+function render(){
+  renderSelects();
+  const owed=renderBills(),tot=renderSummary();renderLedger();
+  const mo=parse($('#month').value+'-01'),now=mk(today())===$('#month').value;
+  const next=S.cards.map(cycle).sort((a,b)=>a.d-b.d)[0];
+  $('#headline').textContent=now?'Your money this month':'Spending in '+MON[mo.getMonth()]+' '+mo.getFullYear();
+  $('#kpis').innerHTML=`<div class="kpi"><b class="num">${peso(tot)}</b><span>spent in ${MON[mo.getMonth()]}</span></div><div class="kpi"><b class="num">${peso(owed)}</b><span>owed on cards</span></div>`+(next?`<div class="kpi"><b class="num">${MON[next.d.getMonth()]} ${next.d.getDate()}</b><span>next due date</span></div>`:'');
+}
+
+/* events: bills */
+$('#bills').addEventListener('change',e=>{
+  if(!e.target.classList.contains('due'))return;
+  const c=S.cards.find(x=>x.id===e.target.closest('.bill').dataset.id),k=e.target.dataset.k;
+  c.bills[k]={...(c.bills[k]||{}),due:e.target.value===''?undefined:+e.target.value};commit();
+});
+$('#bills').addEventListener('click',e=>{
+  const row=e.target.closest('.bill');if(!row)return;const c=S.cards.find(x=>x.id===row.dataset.id);
+  if(e.target.classList.contains('pay')){
+    const k=e.target.dataset.k,inp=row.querySelector('.due'),b={...(c.bills[k]||{})};
+    if(inp.value!=='')b.due=+inp.value;b.paidOn=ds(today());b.paidAmt=b.due||0;
+    const prev=JSON.stringify(c.bills);c.bills[k]=b;commit();
+    toast(`${c.name} marked paid`,()=>{c.bills=JSON.parse(prev);commit()});
+  }
+  if(e.target.classList.contains('edit'))openCard(c);
+});
+
+/* card dialog */
+let editing=null,pick=COLORS[0];
+function drawSw(){$('#sw').innerHTML=COLORS.map(c=>`<button type="button" aria-label="Colour ${c}" aria-pressed="${c===pick}" data-c="${c}" style="background:${c}"></button>`).join('')}
+$('#sw').addEventListener('click',e=>{if(e.target.dataset.c){pick=e.target.dataset.c;drawSw()}});
+function openCard(c){
+  editing=c||null;$('#cardTitle').textContent=c?'Edit card':'Add a card';$('#cDel').style.display=c?'':'none';
+  $('#cName').value=c?.name||'';$('#cDue').value=c?.dueDay||'';$('#cCut').value=c?.cutDay||'';$('#cLim').value=c?.limit||'';$('#cRem').value=c?.remind??5;
+  pick=c?.color||COLORS[S.cards.length%COLORS.length];drawSw();$('#cardDlg').showModal();
+}
+$('#addCard').onclick=()=>openCard();
+$('#cCancel').onclick=()=>$('#cardDlg').close();
+$('#cardForm').addEventListener('submit',e=>{
+  const v={name:$('#cName').value.trim(),dueDay:+$('#cDue').value,cutDay:+$('#cCut').value||0,limit:+$('#cLim').value||0,remind:+$('#cRem').value||0,color:pick};
+  if(!v.name||!v.dueDay){e.preventDefault();return}
+  if(editing)Object.assign(editing,v);else S.cards.push({id:uid(),bills:{},...v});
+  commit();
+});
+$('#cDel').onclick=()=>{
+  const c=editing,i=S.cards.indexOf(c);S.cards.splice(i,1);$('#cardDlg').close();commit();
+  toast(`${c.name} deleted`,()=>{S.cards.splice(i,0,c);commit()});
+};
+
+/* expenses */
+let exEditing=null;
+$('#exForm').addEventListener('submit',e=>{
+  e.preventDefault();const amt=+$('#exAmt').value;if(!(amt>0))return;
+  const v={date:$('#exDate').value||ds(today()),amt,cat:$('#exCat').value,via:$('#exVia').value,note:$('#exNote').value.trim()};
+  if(exEditing){Object.assign(exEditing,v);exEditing=null;$('#exBtn').textContent='Add expense'}else S.exps.push({id:uid(),...v});
+  $('#exAmt').value='';$('#exNote').value='';
+  if(!v.date.startsWith($('#month').value))$('#month').value=v.date.slice(0,7);
+  commit();$('#exAmt').focus();
+});
+$('#led').addEventListener('click',e=>{
+  const tr=e.target.closest('tr');if(!tr?.dataset.id)return;const x=S.exps.find(z=>z.id===tr.dataset.id);
+  if(e.target.classList.contains('exDel')){const i=S.exps.indexOf(x);S.exps.splice(i,1);commit();toast('Expense deleted',()=>{S.exps.splice(i,0,x);commit()})}
+  if(e.target.classList.contains('exEdit')){exEditing=x;$('#exDate').value=x.date;$('#exAmt').value=x.amt;$('#exCat').value=x.cat;$('#exVia').value=x.via;$('#exNote').value=x.note;$('#exBtn').textContent='Save changes';$('#exForm').scrollIntoView({behavior:'smooth',block:'center'});$('#exAmt').focus()}
+});
+$('#q').addEventListener('input',renderLedger);
+$('#month').addEventListener('change',render);
+$('#csv').addEventListener('click',async()=>{
+  const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
+  const rows=[['Date','Amount','Category','Paid with','Note'],...S.exps.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(e=>[e.date,e.amt,e.cat,viaName(e.via),e.note])];
+  try{await navigator.clipboard.writeText(rows.map(r=>r.map(q).join(',')).join('\n'));toast('All expenses copied. Paste into Excel or Sheets.')}catch(err){toast('Copy was blocked by the browser.')}
+});
+
+/* settings */
+$('#settingsBtn').onclick=()=>{$('#sBud').value=S.budget||'';$('#sCats').value=S.cats.join(', ');$('#setDlg').showModal()};
+$('#sCancel').onclick=()=>$('#setDlg').close();
+$('#setForm').addEventListener('submit',()=>{S.budget=+$('#sBud').value||0;const c=$('#sCats').value.split(',').map(s=>s.trim()).filter(Boolean);if(c.length)S.cats=c;commit()});
+let armed=false;
+$('#sClear').onclick=()=>{
+  if(!armed){armed=true;$('#sClear').textContent='Tap again to erase everything';setTimeout(()=>{armed=false;$('#sClear').textContent='Start fresh (erase all cards and expenses)'},4000);return}
+  const prev=JSON.stringify(S);S={budget:S.budget,cats:S.cats,cards:[],exps:[],savedAt:0};$('#setDlg').close();commit();
+  toast('Everything erased',()=>{S=JSON.parse(prev);commit()});
+};
+
+/* toast */
+let tt,undoFn=null;
+function toast(msg,undo){$('#tMsg').textContent=msg;undoFn=undo||null;$('#tUndo').style.display=undo?'':'none';$('#toast').style.display='flex';clearTimeout(tt);tt=setTimeout(()=>$('#toast').style.display='none',6000)}
+$('#tUndo').onclick=()=>{$('#toast').style.display='none';if(undoFn)undoFn()};
+
+$('#exDate').value=ds(today());$('#month').value=mk(today());
+render();
+}
+</script>
+</body>
+</html>
